@@ -667,7 +667,12 @@
         { brand: "Whirlpool", type: "Washer", model: "WTW4855HW3",   serial: "CB4600855" },
         { brand: "Whirlpool", type: "Dryer",  model: "WED8000BW0",  serial: "M35021980", complaint: "Timer is not working properly — burning holes in clothing." },
         { brand: "Amana",     type: "Washer", model: "NTW4516FW3",  serial: "CX1029120", complaint: "Loud roaring noise whenever it's being used." },
-        { brand: "GE",        type: "Washer", model: "GTW680BSJ5WS", serial: "VH108943G", complaint: "Not pumping out water." }
+        { brand: "GE",        type: "Washer", model: "GTW680BSJ5WS", serial: "VH108943G", complaint: "Not pumping out water." },
+        { brand: "Hotpoint",  type: "Washer/Dryer", model: "Unknown", serial: "704682C" },
+        { brand: "Hotpoint",  type: "Washer/Dryer", model: "Unknown", serial: "R9590000G" },
+        { brand: "Whirlpool", type: "Washer", model: "WTW4800XQ4",   serial: "C33320382" },
+        { brand: "Samsung",   type: "Dryer",  model: "DV48H7400EW/A2", serial: "0AHM5BBH601950D", complaint: "Stopped working." },
+        { brand: "LG",        type: "Dryer",  model: "DLE7100W",     serial: "902KWPV7G800", complaint: "Turns on but does not start." }
       ];
       // Live state lives in a Google Sheet ("FSR – Repair Portal State"):
       // completed serials, delivered serials, and Quincy's complaint notes.
@@ -696,7 +701,7 @@
       // "Not delivered" in red. The baked-in fallback MUST list every
       // delivered machine: the sheet fetch takes a moment, and any serial
       // missing here flickers "Not delivered" on load until it arrives.
-      var DELIVERED_SERIALS = ["M02530588", "ML720058C", "C84670811", "M10608801", "M93085243", "C92223558", "0DLC5AUG806962W", "0AYH5BAM900579"];
+      var DELIVERED_SERIALS = ["M02530588", "ML720058C", "C84670811", "M10608801", "M93085243", "C92223558", "0DLC5AUG806962W", "0AYH5BAM900579", "704682C", "R9590000G", "C33320382", "0AHM5BBH601950D", "902KWPV7G800"];
       // Parts Used (entry.821095580) is intentionally never sent — left blank on the Google Form.
 
       var currentMachine = null; // the machine being repaired on step 2
