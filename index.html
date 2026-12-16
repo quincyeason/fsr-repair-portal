@@ -158,6 +158,8 @@
         -webkit-tap-highlight-color: transparent;
       }
       .row-btn .row-name { font-size: 17px; font-weight: 800; line-height: 1.2; }
+      .repeat-pill { display: inline-block; background: #dc2626; color: #ffffff; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; margin-bottom: 5px; }
+      .machine-bar .repeat-pill { margin-bottom: 6px; }
       .row-btn .row-meta {
         margin-top: 3px;
         font-size: 13px;
@@ -557,6 +559,7 @@
 
         <div class="machine-bar" id="machineBar">
           <div>
+            <span class="repeat-pill" id="mbRepeatPill" hidden>Repeat issue</span>
             <div class="mb-name" id="mbName"></div>
             <div class="mb-meta" id="mbMeta"></div>
           </div>
@@ -658,7 +661,8 @@
 
     <script>
       var MACHINES = [
-        { brand: "Maytag",    type: "Washer", model: "MVWX655DW2",   serial: "CX2903292", complaint: "Balance issue" }
+        { brand: "Maytag",    type: "Washer", model: "MVWX655DW2",   serial: "CX2903292", complaint: "Balance issue" },
+        { brand: "Samsung",   type: "Washer", model: "WA50K3600AV/AA", serial: "097V5DRHA08264Z", complaint: "Balance issue", repeat: true }
       ];
       // Live state lives in a Google Sheet ("FSR – Repair Portal State"):
       // completed serials, delivered serials, and Quincy's complaint notes.
@@ -1015,7 +1019,7 @@
           statusHtml = '<span class="row-delivered' + (delivered ? "" : " not-delivered") + '" style="display:block;">' + (delivered ? "Delivered" : "Not delivered") + "</span>";
         }
         return '<button type="button" class="row-btn" data-index="' + i + '">' +
-          '<span><span class="row-name">' + esc(m.brand) + " " + esc(m.type) + "</span>" +
+          '<span>' + (m.repeat ? '<span class="repeat-pill">Repeat issue</span>' : '') + '<span class="row-name" style="display:block;">' + esc(m.brand) + " " + esc(m.type) + "</span>" +
           '<span class="row-meta" style="display:block;">' + esc(m.model) + " · " + esc(m.serial) + "</span>" +
           statusHtml + "</span>" +
           '<span class="row-arrow">›</span>' +
@@ -1059,6 +1063,7 @@
         editingId = null;
         $("mbName").textContent = m.brand + " " + m.type;
         $("mbMeta").textContent = "Model: " + m.model + "  ·  Serial: " + m.serial + (isPickedUp(m) ? "  ·  Picked up" : "");
+        $("mbRepeatPill").hidden = !m.repeat;
         if (m.complaint) {
           $("complaintText").textContent = m.complaint;
           $("complaintBox").hidden = false;
@@ -1482,7 +1487,7 @@
       function parseSheetCSV(text) {
         // State-tab parser (Type | Serial | Text) built on the raw rows.
         var rows = parseCSVRows(text);
-        var state = { completed: [], delivered: [], complaints: {}, parts: {}, labor: {}, pickedUp: {} };
+        var state = { completed: [], delivered: [], complaints: {}, parts: {}, labor: {}, pickedUp: {}, repeat: [] };
         rows.forEach(function (r) {
           if (!r.length) return;
           var type = (r[0] || "").trim().toLowerCase();
@@ -1498,6 +1503,8 @@
             state.parts[serial] = (r[2] || "").trim();
           } else if (type === "labor") {
             state.labor[serial] = (r[2] || "").trim();
+          } else if (type === "repeat") {
+            if (state.repeat.indexOf(serial) === -1) state.repeat.push(serial);
           } else if (type === "picked_up") {
             state.pickedUp[serial] = (r[2] || "").trim();
           }
@@ -1523,6 +1530,10 @@
         MACHINES.forEach(function (m) {
           if (Object.prototype.hasOwnProperty.call(laborMap, m.serial)) m.labor = laborMap[m.serial];
           else delete m.labor;
+        });
+        var repeatList = state.repeat || [];
+        MACHINES.forEach(function (m) {
+          if (repeatList.indexOf(m.serial) !== -1) m.repeat = true;
         });
         var pickedUpMap = state.pickedUp || {};
         MACHINES.forEach(function (m) {
