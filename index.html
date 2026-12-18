@@ -9,6 +9,10 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="FSR – Repairs" />
+    <meta name="description" content="Fresh Start Rentals repair portal — machines in repair, repair details, costs and pickup requests." />
+    <meta property="og:title" content="FSR – Repairs" />
+    <meta property="og:description" content="Fresh Start Rentals repair portal — machines in repair, repair details, costs and pickup requests." />
+    <meta property="og:type" content="website" />
     <link rel="icon" href="data:," />
     <title>FSR – Repairs</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -469,9 +473,45 @@
       }
       .photo-preview.show { display: block; }
       .hint { margin: 9px 0 0; font-size: 14px; color: var(--muted); }
+      /* PIN gate — casual access gate, checked on this device */
+      body.pin-locked main { display: none; }
+      .pin-gate {
+        position: fixed; inset: 0; z-index: 50;
+        background: var(--bg); color: var(--text);
+        display: flex; align-items: center; justify-content: center;
+        padding: 24px 16px;
+      }
+      .pin-gate[hidden] { display: none; }
+      .pin-box { width: 100%; max-width: 340px; text-align: center; }
+      .pin-box h1 { font-size: 22px; margin: 0 0 8px; }
+      .pin-box p { color: var(--muted); margin: 0 0 20px; }
+      .pin-box label { display: block; text-align: left; margin-bottom: 16px; }
+      .pin-box label span { display: block; margin-bottom: 6px; font-weight: 600; }
+      .pin-box input {
+        width: 100%; box-sizing: border-box;
+        font-size: 20px; padding: 14px; text-align: center;
+        background: var(--panel); color: var(--text);
+        border: 1px solid var(--line); border-radius: 10px;
+      }
+      .pin-box input:focus { outline: 2px solid var(--green); outline-offset: 2px; }
+      .pin-error { color: var(--red); min-height: 1.4em; margin: 12px 0 0; }
+      .pin-box .btn { width: 100%; }
     </style>
   </head>
-  <body>
+  <body class="pin-locked">
+    <div class="pin-gate" id="pinGate" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
+      <form class="pin-box" id="pinForm" novalidate>
+        <h1 id="pinTitle">FSR – Repairs</h1>
+        <p>Enter the portal PIN to continue.</p>
+        <label>
+          <span>PIN</span>
+          <input id="pinInput" type="password" inputmode="numeric" autocomplete="off"
+                 pattern="[0-9]*" maxlength="12" aria-describedby="pinError" />
+        </label>
+        <button class="btn" type="submit">Unlock</button>
+        <p class="pin-error" id="pinError" role="alert"></p>
+      </form>
+    </div>
     <main>
       <!-- STEP 1 — Pick a machine -->
       <section class="step active" id="stepPick">
@@ -1601,6 +1641,38 @@
         $("historyLinkBtn").addEventListener("click", openHistory);
         $("historyBackBtn").addEventListener("click", function () { showStep("stepPick"); });
         showStep("stepPick");
+      })();
+    </script>
+    <script>
+      // PIN gate: casual, client-side only. Correct entry is remembered on
+      // this device (localStorage) so Manuel is not asked on every visit.
+      (function () {
+        var PIN = "1128";
+        var KEY = "fsrPortalUnlocked";
+        var gate = document.getElementById("pinGate");
+        function unlock() {
+          document.body.classList.remove("pin-locked");
+          if (gate) gate.hidden = true;
+        }
+        try {
+          if (localStorage.getItem(KEY) === "1") { unlock(); return; }
+        } catch (e) {}
+        if (gate) gate.hidden = false;
+        var input = document.getElementById("pinInput");
+        if (input) { try { input.focus(); } catch (e) {} }
+        document.getElementById("pinForm").addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          var err = document.getElementById("pinError");
+          if (input.value === PIN) {
+            try { localStorage.setItem(KEY, "1"); } catch (e) {}
+            if (err) err.textContent = "";
+            unlock();
+          } else {
+            if (err) err.textContent = "Incorrect PIN — check the number and try again.";
+            input.value = "";
+            try { input.focus(); } catch (e) {}
+          }
+        });
       })();
     </script>
   </body>
