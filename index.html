@@ -518,6 +518,7 @@
         <header>
           <h1>Machines in repair</h1>
           <p id="machineCount"></p>
+          <p id="listFallbackNote" class="history-note" hidden></p>
         </header>
 
         <button type="button" class="add-btn" id="addMachineBtn">+ Add machine not listed</button>
@@ -700,11 +701,20 @@
     </form>
 
     <script>
+      // The machine list itself lives in the "Machines" tab of the Google
+      // Sheet below — Friday and Wendy both edit it there, and this page
+      // rebuilds its list from that tab on every load. Adding or removing
+      // a machine is a sheet-row edit only; no page update is ever needed.
+      // The baked-in list here is ONLY a fallback, used if the sheet cannot
+      // be reached, and the page shows the fallback's date on screen
+      // whenever it is in use, so a stale list never passes silently.
+      var FALLBACK_DATE = "2026-12-30";
       var MACHINES = [
-        { brand: "Maytag",    type: "Washer", model: "MVWX655DW2",   serial: "CX2903292", complaint: "Balance issue" },
-        { brand: "Samsung",   type: "Washer", model: "WA50K3600AV/AA", serial: "097V5DRHA08264Z", complaint: "Balance issue", repeat: true },
-        { brand: "GE",        type: "Washer", model: "GTW485ASW0WB",   serial: "GA904392G", complaint: "Will not complete cycle, bouncy drum" }
+        { brand: "Samsung",   type: "Washer", model: "WA50K3600AV/AA", serial: "097V5DRHA08264Z", tier: "T2", since: "2026-12-16", complaint: "Balance issue", repeat: true },
+        { brand: "GE",        type: "Washer", model: "GTW485ASW0WB",   serial: "GA904392G", tier: "T2", since: "2026-12-30", complaint: "Will not complete cycle, bouncy drum" },
+        { brand: "Maytag",    type: "Washer", model: "MVWX655DW2",   serial: "CX2903292", tier: "T2", since: "2026-12-14", active: false, complaint: "Balance issue" }
       ];
+      var MACHINES_CSV_URL = "https://docs.google.com/spreadsheets/d/1TYAVcYtUnc8Btb0ySdd_d2-j-W8-DHx71c9UUHVt_E8/gviz/tq?tqx=out:csv&sheet=Machines";
       // Live state lives in a Google Sheet ("FSR – Repair Portal State"):
       // completed serials, delivered serials, and Quincy's complaint notes.
       // The sheet is the source of truth — Friday's hourly watch updates it
@@ -1070,6 +1080,7 @@
         var inRepair = [], done = [];
         MACHINES.forEach(function (m, i) {
           if (isPickupExpired(m)) return; // picked up 24h+ ago: off the log
+          if (m.active === false && !isPickedUp(m)) return; // sheet says off the portal; the 24h pickup window still shows it
           if (isCompleted(m.serial)) done.push(i);
           else inRepair.push(i);
         });
@@ -1422,6 +1433,7 @@
 
         var lines = ["PICKUP REQUEST", "", "Machines in repair:"];
         MACHINES.forEach(function (m) {
+          if (m.active === false || isCompleted(m.serial)) return;
           lines.push("- " + m.brand + " " + m.type + " — Model: " + m.model + ", Serial: " + m.serial);
         });
 
@@ -1610,10 +1622,98 @@
             .catch(function () {
               clearTimeout(timer);
               // Sheet unreachable — keep the baked-in fallback. The page
-              // already rendered from it, so nothing looks broken.
+              // already rendered from it, so nothing looks broken, but the
+              // fallback note says so on screen with its date.
+              showFallbackNote();
             });
         } catch (e) {
           // Same: the fallback render stands.
+          showFallbackNote();
+        }
+      }
+
+      /* ---------- Machine list (Machines tab) ---------- */
+      // The list itself comes from the sheet's "Machines" tab:
+      //   Serial | Brand | Type | Model | Tier | InRepairSince | Active
+      // One row per machine. Active = "yes" keeps the machine on the
+      // portal; anything else takes it off (the State overlay can still
+      // surface it in Completed during the 24h pickup window). Friday and
+      // Wendy edit these rows — the page never needs a redeploy for a
+      // machine to appear or disappear.
+      function parseMachinesCSV(text) {
+        var rows = parseCSVRows(text);
+        var list = [];
+        rows.forEach(function (r, idx) {
+          if (idx === 0) return; // header row
+          var serial = (r[0] || "").trim();
+          if (!serial) return;
+          list.push({
+            serial: serial,
+            brand: (r[1] || "").trim(),
+            type: (r[2] || "").trim(),
+            model: (r[3] || "").trim(),
+            tier: (r[4] || "").trim(),
+            since: (r[5] || "").trim(),
+            active: ((r[6] || "").trim().toLowerCase() === "yes")
+          });
+        });
+        return list;
+      }
+      function applySheetMachines(list) {
+        if (!list || !list.length) { showFallbackNote(); return; }
+        // Carry over anything the State overlay or the fallback already
+        // attached to these serials (repeat flag, complaint, parts, labor,
+        // pickup time) so the swap never flickers a machine backwards.
+        var prev = {};
+        MACHINES.forEach(function (m) { prev[m.serial] = m; });
+        MACHINES = list.map(function (m) {
+          var old = prev[m.serial];
+          if (old) {
+            if (old.repeat) m.repeat = true;
+            if (old.complaint && !m.complaint) m.complaint = old.complaint;
+            if (old.parts) m.parts = old.parts;
+            if (old.labor) m.labor = old.labor;
+            if (old.pickedUp) m.pickedUp = old.pickedUp;
+          }
+          return m;
+        });
+        hideFallbackNote();
+        renderRows();
+        // Re-apply the State overlay onto the sheet-built list.
+        loadSheetState();
+      }
+      function showFallbackNote() {
+        var note = $("listFallbackNote");
+        if (!note) return;
+        note.textContent = "Showing the saved list from " + fmtDate(FALLBACK_DATE) + " — couldn't reach the live list just now.";
+        note.hidden = false;
+      }
+      function hideFallbackNote() {
+        var note = $("listFallbackNote");
+        if (note) note.hidden = true;
+      }
+      function loadSheetMachines() {
+        if (!MACHINES_CSV_URL) { showFallbackNote(); return; }
+        try {
+          var ctl = ("AbortController" in window) ? new AbortController() : null;
+          var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 8000);
+          var opts = { cache: "no-store" };
+          if (ctl) opts.signal = ctl.signal;
+          fetch(MACHINES_CSV_URL, opts)
+            .then(function (r) {
+              clearTimeout(timer);
+              if (!r.ok) throw new Error("machines fetch HTTP " + r.status);
+              return r.text();
+            })
+            .then(function (text) {
+              try { applySheetMachines(parseMachinesCSV(text)); } catch (e) { showFallbackNote(); }
+            })
+            .catch(function () {
+              clearTimeout(timer);
+              showFallbackNote();
+            });
+        } catch (e) {
+          showFallbackNote();
         }
       }
 
@@ -1639,6 +1739,7 @@
         renderRows();
         renderHistory();
         loadSheetState();
+        loadSheetMachines();
         $("historyLinkBtn").addEventListener("click", openHistory);
         $("historyBackBtn").addEventListener("click", function () { showStep("stepPick"); });
         showStep("stepPick");
